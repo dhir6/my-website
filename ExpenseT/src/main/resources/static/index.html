@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expense Manager Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<style>
+    :root {
+        --primary: #4e54c8;
+        --secondary: #8f94fb;
+        --danger: #e74c3c;
+        --success: #2ecc71;
+        --bg-light: #f7f9fc;
+        --bg-dark: #1b1b2f;
+        --text-light: #f9f9f9;
+        --text-dark: #2c3e50;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        font-family: 'Poppins', sans-serif;
+        background: linear-gradient(135deg, var(--primary), var(--secondary));
+        color: var(--text-dark);
+        display: flex;
+        min-height: 100vh;
+        transition: 0.4s ease;
+    }
+    body.dark { background: var(--bg-dark); color: var(--text-light); }
+    .sidebar {
+        width: 250px;
+        background: rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(20px);
+        border-right: 1px solid rgba(255,255,255,0.1);
+        display: flex;
+        flex-direction: column;
+        padding: 2rem 1rem;
+        color: #fff;
+    }
+    .sidebar h2 { font-size: 1.5rem; margin-bottom: 2rem; }
+    .nav-item { padding: 0.8rem 1rem; margin-bottom: 1rem; border-radius: 10px; cursor: pointer; transition: 0.3s; }
+    .nav-item:hover { background: rgba(255,255,255,0.2); }
+    .main { flex: 1; padding: 2rem; overflow-y: auto; }
+    h1 { font-weight: 700; margin-bottom: 1.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; }
+    .card {
+        background: rgba(255,255,255,0.15);
+        backdrop-filter: blur(15px);
+        border-radius: 20px;
+        padding: 2rem;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+        transition: 0.3s;
+    }
+    .card:hover { transform: translateY(-5px); }
+    input, select, button {
+        width: 100%;
+        padding: 0.8rem;
+        margin-top: 0.8rem;
+        border-radius: 12px;
+        border: none;
+        font-size: 1rem;
+        outline: none;
+    }
+    input, select { background: rgba(255,255,255,0.7); }
+    button { background: var(--primary); color: #fff; font-weight: 600; cursor: pointer; transition: 0.3s; }
+    button:hover { background: var(--secondary); }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.95rem; }
+    th, td { padding: 1rem; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.2); }
+    th { color: var(--primary); font-weight: 600; }
+    .badge { padding: 0.3rem 0.8rem; border-radius: 12px; font-size: 0.85rem; color: #fff; }
+    .Food { background: #e67e22; }
+    .Transport { background: #3498db; }
+    .Entertainment { background: #9b59b6; }
+    .Other { background: #7f8c8d; }
+    .btn-update { background: var(--success); padding: 0.4rem 0.8rem; border-radius: 6px; color: #fff; cursor: pointer; }
+    .btn-delete { background: var(--danger); padding: 0.4rem 0.8rem; border-radius: 6px; color: #fff; cursor: pointer; }
+    .dark .card { background: rgba(255,255,255,0.08); }
+    .dark table th { color: #8f94fb; }
+</style>
+</head>
+<body>
+<div class="sidebar">
+    <h2>💰 ExpensePro</h2>
+    <div class="nav-item" onclick="toggleDark()">🌙 Toggle Dark Mode</div>
+    <div class="nav-item">📊 Dashboard</div>
+    <div class="nav-item">📝 Add Expense</div>
+    <div class="nav-item">📅 Reports</div>
+</div>
+
+<div class="main">
+    <h1>Dashboard</h1>
+    <div class="grid">
+        <div class="card">
+            <h2>Monthly Overview</h2>
+            <canvas id="expenseChart" height="200"></canvas>
+            <p id="total-expense" style="margin-top:1rem;font-weight:600;">Total: ₹0</p>
+        </div>
+        <div class="card">
+            <h2>Add / Update Expense</h2>
+            <select id="expense-category">
+                <option value="">Select Category</option>
+                <option value="Food">Food</option>
+                <option value="Transport">Transport</option>
+                <option value="Entertainment">Entertainment</option>
+                <option value="Other">Other</option>
+            </select>
+            <input type="number" id="expense-amount" placeholder="Amount">
+            <input type="date" id="expense-date">
+            <input type="text" id="expense-description" placeholder="Description">
+            <button onclick="saveExpense()">Save Expense</button>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:2rem;">
+        <h2>All Expenses</h2>
+        <input type="text" id="search-bar" placeholder="Search..." oninput="renderTable()">
+        <table>
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>Amount</th>
+                    <th>Date</th>
+                    <th>Description</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="expenses-table-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+let expenses = [];
+let editId = null;
+
+function toggleDark(){ document.body.classList.toggle('dark'); }
+
+function renderTable() {
+    const tbody = document.getElementById('expenses-table-body');
+    const search = document.getElementById('search-bar').value.toLowerCase();
+    tbody.innerHTML = '';
+    let total = 0;
+
+    expenses.filter(exp => 
+        exp.category.toLowerCase().includes(search) || exp.description.toLowerCase().includes(search)
+    ).forEach(exp => {
+        total += parseFloat(exp.amount);
+        tbody.innerHTML += `
+            <tr>
+                <td><span class="badge ${exp.category}">${exp.category}</span></td>
+                <td>₹${exp.amount}</td>
+                <td>${exp.date}</td>
+                <td>${exp.description}</td>
+                <td>
+                    <span class="btn-update" onclick="editExpense('${exp.id}')">Edit</span>
+                    <span class="btn-delete" onclick="deleteExpense('${exp.id}')">Delete</span>
+                </td>
+            </tr>
+        `;
+    });
+    document.getElementById('total-expense').innerText = 'Total: ₹' + total;
+    updateChart();
+}
+
+function saveExpense() {
+    const category = document.getElementById('expense-category').value;
+    const amount = document.getElementById('expense-amount').value;
+    const date = document.getElementById('expense-date').value;
+    const description = document.getElementById('expense-description').value;
+
+    if (!category || !amount || !date) {
+        Swal.fire('Error', 'Category, Amount, and Date are required!', 'error');
+        return;
+    }
+
+    if(editId) {
+        const idx = expenses.findIndex(e => e.id === editId);
+        expenses[idx] = { id: editId, category, amount, date, description };
+        editId = null;
+    } else {
+        expenses.push({ id: Date.now().toString(), category, amount, date, description });
+    }
+
+    clearForm();
+    renderTable();
+}
+
+function editExpense(id) {
+    const exp = expenses.find(e => e.id === id);
+    document.getElementById('expense-category').value = exp.category;
+    document.getElementById('expense-amount').value = exp.amount;
+    document.getElementById('expense-date').value = exp.date;
+    document.getElementById('expense-description').value = exp.description;
+    editId = id;
+}
+
+function deleteExpense(id) {
+    Swal.fire({
+        title: 'Delete?',
+        text: "This will remove the expense.",
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e74c3c',
+        cancelButtonColor: '#3085d6',
+        confirmButtonText: 'Yes, delete'
+    }).then((result) => {
+        if (result.isConfirmed) {
+            expenses = expenses.filter(e => e.id !== id);
+            renderTable();
+            Swal.fire('Deleted!', 'Expense removed.', 'success');
+        }
+    });
+}
+
+function clearForm() {
+    document.getElementById('expense-category').value = '';
+    document.getElementById('expense-amount').value = '';
+    document.getElementById('expense-date').value = '';
+    document.getElementById('expense-description').value = '';
+}
+
+let ctx = document.getElementById('expenseChart').getContext('2d');
+let expenseChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: ['Food','Transport','Entertainment','Other'], datasets:[{data:[0,0,0,0], backgroundColor:['#e67e22','#3498db','#9b59b6','#7f8c8d']}]},
+    options: { responsive: true, plugins:{ legend:{ position: 'bottom' } } }
+});
+
+function updateChart() {
+    let data = [0,0,0,0];
+    expenses.forEach(e => {
+        if(e.category === 'Food') data[0] += parseFloat(e.amount);
+        else if(e.category === 'Transport') data[1] += parseFloat(e.amount);
+        else if(e.category === 'Entertainment') data[2] += parseFloat(e.amount);
+        else data[3] += parseFloat(e.amount);
+    });
+    expenseChart.data.datasets[0].data = data;
+    expenseChart.update();
+}
+
+renderTable();
+</script>
+
+</body>
+</html>
